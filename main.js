@@ -3,8 +3,6 @@ import * as THREE from 'three/webgpu';
 import { pass, mrt, output, emissive } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 
-import { Inspector } from 'three/addons/inspector/Inspector.js';
-
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { WaterMesh } from 'three/addons/objects/WaterMesh.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
@@ -16,6 +14,10 @@ let camera, scene, renderer, renderPipeline;
 let controls, water, sun, sunLight, sky, artifact, bloomPass;
 
 const query = new URLSearchParams( window.location.search );
+
+// ?debug adds the inspector (frame rate, settings panel) and exposes the scene.
+const debug = query.has( 'debug' );
+const { Inspector } = debug ? await import( 'three/addons/inspector/Inspector.js' ) : {};
 
 // ?tiles shows the layers of the engraved designs instead of the scene.
 if ( query.has( 'tiles' ) ) {
@@ -37,7 +39,7 @@ function init() {
     renderer.setSize( window.innerWidth, window.innerHeight );
     renderer.setAnimationLoop( render );
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.inspector = new Inspector();
+    if ( debug ) renderer.inspector = new Inspector();
     document.body.appendChild( renderer.domElement );
 
     //
@@ -184,45 +186,51 @@ function init() {
     controls.enableDamping = true;
     controls.update();
 
-    // GUI
+    // Settings panel, closed until its button is pressed
 
-    const gui = renderer.inspector.createParameters( 'Settings' );
+    if ( debug ) {
 
-    const folderSky = gui.addFolder( 'Sky' );
-    folderSky.add( parameters, 'elevation', 0, 90, 0.1 ).onChange( updateSun );
-    folderSky.add( parameters, 'azimuth', - 180, 180, 0.1 ).onChange( updateSun );
-    folderSky.add( parameters, 'exposure', 0, 1, 0.0001 ).onChange( function ( value ) {
+        const gui = renderer.inspector.createParameters( 'Settings' );
 
-        renderer.toneMappingExposure = value;
+        const folderSky = gui.addFolder( 'Sky' );
+        folderSky.add( parameters, 'elevation', 0, 90, 0.1 ).onChange( updateSun );
+        folderSky.add( parameters, 'azimuth', - 180, 180, 0.1 ).onChange( updateSun );
+        folderSky.add( parameters, 'exposure', 0, 1, 0.0001 ).onChange( function ( value ) {
 
-    } );
+            renderer.toneMappingExposure = value;
 
-    const folderArtifact = gui.addFolder( 'Artifact' );
-    folderArtifact.add( artifact.uniforms.intensity, 'value', 0, 30, 0.1 ).name( 'glow' );
-    folderArtifact.add( artifact.uniforms.flowSpeed, 'value', 0, 1.5, 0.01 ).name( 'flowSpeed' );
-    folderArtifact.add( artifact.settings, 'spin', - 0.5, 0.5, 0.01 );
-    folderArtifact.add( artifact.settings, 'altitude', 9, 30, 0.1 );
+        } );
 
-    const folderWater = gui.addFolder( 'Water' );
-    folderWater.add( water.distortionScale, 'value', 0, 8, 0.1 ).name( 'distortionScale' );
-    folderWater.add( water.size, 'value', 0.1, 10, 0.1 ).name( 'size' );
+        const folderArtifact = gui.addFolder( 'Artifact' );
+        folderArtifact.add( artifact.uniforms.intensity, 'value', 0, 30, 0.1 ).name( 'glow' );
+        folderArtifact.add( artifact.uniforms.flowSpeed, 'value', 0, 1.5, 0.01 ).name( 'flowSpeed' );
+        folderArtifact.add( artifact.settings, 'spin', - 0.5, 0.5, 0.01 );
+        folderArtifact.add( artifact.settings, 'altitude', 9, 30, 0.1 );
 
-    const folderBloom = gui.addFolder( 'Bloom' );
-    folderBloom.add( bloomPass.threshold, 'value', 0, 2, 0.01 ).name( 'threshold' );
-    folderBloom.add( bloomPass.strength, 'value', 0, 3, 0.01 ).name( 'strength' );
-    folderBloom.add( bloomPass.radius, 'value', 0, 1, 0.01 ).name( 'radius' );
+        const folderWater = gui.addFolder( 'Water' );
+        folderWater.add( water.distortionScale, 'value', 0, 8, 0.1 ).name( 'distortionScale' );
+        folderWater.add( water.size, 'value', 0.1, 10, 0.1 ).name( 'size' );
 
-    const folderClouds = gui.addFolder( 'Clouds' );
-    folderClouds.add( sky.cloudCoverage, 'value', 0, 1, 0.01 ).name( 'coverage' );
-    folderClouds.add( sky.cloudDensity, 'value', 0, 1, 0.01 ).name( 'density' );
-    folderClouds.add( sky.cloudElevation, 'value', 0, 1, 0.01 ).name( 'elevation' );
+        const folderBloom = gui.addFolder( 'Bloom' );
+        folderBloom.add( bloomPass.threshold, 'value', 0, 2, 0.01 ).name( 'threshold' );
+        folderBloom.add( bloomPass.strength, 'value', 0, 3, 0.01 ).name( 'strength' );
+        folderBloom.add( bloomPass.radius, 'value', 0, 1, 0.01 ).name( 'radius' );
+
+        const folderClouds = gui.addFolder( 'Clouds' );
+        folderClouds.add( sky.cloudCoverage, 'value', 0, 1, 0.01 ).name( 'coverage' );
+        folderClouds.add( sky.cloudDensity, 'value', 0, 1, 0.01 ).name( 'density' );
+        folderClouds.add( sky.cloudElevation, 'value', 0, 1, 0.01 ).name( 'elevation' );
+
+        renderer.inspector.parameters.builtinButton.click();
+
+    }
 
     //
 
     window.addEventListener( 'resize', onWindowResize );
 
-    // ?debug exposes the scene, and lets `atlantis.time` freeze the animation at a given second.
-    if ( query.has( 'debug' ) ) window.atlantis = { renderer, scene, camera, controls, artifact, sky, bloomPass, parameters, updateSun, time: null };
+    // `atlantis.time` freezes the animation at a given second.
+    if ( debug ) window.atlantis = { renderer, scene, camera, controls, artifact, sky, bloomPass, parameters, updateSun, time: null };
 
 }
 
